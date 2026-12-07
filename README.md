@@ -83,4 +83,4 @@ Prebuilt engine + model are pinned in `deps/` (see `NOTICE`). Verify checksums a
 
 **Thank you to [Cactus Compute](https://github.com/cactus-compute) for the Mirage model and the Cactus engine** — and for making powerful on-device vision approachable with a tiny, well-documented C API. The engine (`libcactus.a`, `cactus.h`, version 4.2.2) and the Mirage model weights (`mirage.cact`) are their work, licensed under **Apache-2.0** (see `NOTICE`). The model also lives at https://huggingface.co/Cactus-Compute/mirage.
 
-This app is an independent, unofficial project. The original application code in this repository is MIT-licensed (`LICENSE`); model and engine artifacts remain under their upstream Apache-2.0 license.
+This app is an independent, unofficial project. The original application code in this repository is licensed under **Apache License 2.0** (`LICENSE`); model and engine artifacts remain under their upstream Apache-2.0 license.

@@ -14,6 +14,8 @@ object MirageJson {
         val reasoning: String
     )
 
+    fun empty(): MirageResult = MirageResult(emptyList(), emptyList(), "", "", "")
+
     private fun parseBox(j: JSONObject): FloatArray {
         val box = floatArrayOf(0f, 0f, 1000f, 1000f)
         j.optJSONArray("bbox")?.let { b ->

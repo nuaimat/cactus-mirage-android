@@ -9,6 +9,7 @@ Tested on a Pixel 7 Pro (Android 16). arm64-v8a only.
 ## Features
 
 - Live camera preview (CameraX) with real-time overlay layer
+- **Front/back camera switch** button
 - **Objects**: labeled, colored bounding boxes with confidence scores
 - **Segmentation**: per-object masks rendered as translucent polygon fills
 - **OCR**: text-line boxes with recognized strings (Latin script)

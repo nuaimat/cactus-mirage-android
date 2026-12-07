@@ -77,6 +77,11 @@ class OverlayView @JvmOverloads constructor(
         invalidate()
     }
 
+    fun clearResult() {
+        result = MirageJson.empty()
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val res = result ?: return

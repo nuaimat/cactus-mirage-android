@@ -66,6 +66,7 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var describesOk = 0L
     @Volatile private var describesFail = 0L
     @Volatile private var firstFrameAnnounced = false
+    @Volatile private var useFront = false
     private var provider: ProcessCameraProvider? = null
     private var frameMsEma = 0.0
 
@@ -92,6 +93,12 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<ImageButton>(R.id.btn_settings).setOnClickListener { showSettings() }
         findViewById<ImageButton>(R.id.btn_json).setOnClickListener { showJson() }
+        findViewById<ImageButton>(R.id.btn_flip).setOnClickListener {
+            useFront = !useFront
+            overlayView.clearResult()
+            bindUseCases()
+            setStatus(if (useFront) "front camera" else "back camera")
+        }
         statusText.setOnClickListener { requestPermission.launch(Manifest.permission.CAMERA) }
 
         prepareModel()
@@ -217,7 +224,9 @@ class MainActivity : AppCompatActivity() {
                 .build()
             analysis.setAnalyzer(analysisExecutor) { frame -> analyzeFrame(frame) }
             p.unbindAll()
-            p.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+            val selector = if (useFront) CameraSelector.DEFAULT_FRONT_CAMERA
+                           else CameraSelector.DEFAULT_BACK_CAMERA
+            p.bindToLifecycle(this, selector, preview, analysis)
         } catch (t: Throwable) {
             setStatus("camera bind failed: ${t.message}")
         }

@@ -10,6 +10,10 @@ Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0):
 - deps/mirage.cact                — Mirage vision model weights
   https://huggingface.co/Cactus-Compute/mirage
 
+The camera-switch icon app/src/main/res/drawable/ic_flip.xml is the
+"cameraswitch" glyph from Material Symbols / Material Icons (Apache-2.0,
+https://github.com/google/material-design-icons).
+
 Copyright and license terms of those components remain with their respective
 copyright holders. The MIT license in LICENSE applies only to the original
 application code in this repository.

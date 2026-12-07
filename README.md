@@ -6,6 +6,12 @@ An **offline, on-device** Android camera app that runs [Cactus Compute's Mirage]
 
 Tested on a Pixel 7 Pro (Android 16). arm64-v8a only.
 
+## Model & engine links
+
+- **Blog post:** [Mirage — Cactus Compute](https://cactuscompute.com/blog/mirage)
+- **Model weights:** [Hugging Face — Cactus-Compute/mirage](https://huggingface.co/Cactus-Compute/mirage)
+- **Engine source & releases:** [GitHub — cactus-compute/cactus](https://github.com/cactus-compute/cactus)
+
 ## Features
 
 - Live camera preview (CameraX) with real-time overlay layer

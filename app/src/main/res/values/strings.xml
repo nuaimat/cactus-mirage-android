@@ -1,4 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Mirage Live</string>
+    <string name="status_starting">Starting…</string>
+    <string name="camera_permission_denied">Camera permission denied — tap status to retry</string>
+    <string name="btn_flip_desc">Switch front/back camera</string>
+    <string name="btn_json_desc">Show raw JSON</string>
+    <string name="btn_settings_desc">Settings</string>
+    <string name="settings_title">Mirage settings</string>
+    <string name="settings_conf">min confidence: %1$s</string>
+    <string name="settings_masks">segmentation masks</string>
+    <string name="settings_ocr">OCR text boxes</string>
+    <string name="settings_scene">scene description</string>
+    <string name="settings_lang">description language</string>
+    <string name="settings_fps">max analysis fps</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_close">Close</string>
+    <string name="json_title">describe() JSON</string>
+    <string name="json_empty">no frames yet</string>
 </resources>

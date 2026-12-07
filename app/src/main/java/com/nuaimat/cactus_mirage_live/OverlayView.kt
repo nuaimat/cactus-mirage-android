@@ -17,7 +17,7 @@ class OverlayView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    data class Obj(val name: String, val score: Double, val box: FloatArray, val masks: List<FloatArray>)
+    data class Obj(val id: Int, val name: String, val score: Double, val box: FloatArray, val masks: List<FloatArray>)
     data class Txt(val string: String, val box: FloatArray)
 
     private var result: MirageJson.MirageResult? = null
@@ -103,7 +103,7 @@ class OverlayView @JvmOverloads constructor(
         if (drawMasks) {
             for (i in objects.indices) {
                 val obj = objects[i]
-                val c = palette[i % palette.size] and 0x00FFFFFF
+                val c = palette[obj.id.coerceAtLeast(0) % palette.size] and 0x00FFFFFF
                 for (poly in obj.masks) {
                     if (poly.size < 6) continue
                     path.reset()
@@ -124,7 +124,7 @@ class OverlayView @JvmOverloads constructor(
 
         for (i in objects.indices) {
             val obj = objects[i]
-            val color = palette[i % palette.size]
+            val color = palette[obj.id.coerceAtLeast(0) % palette.size]
             boxPaint.color = color
             px[0] = mx(obj.box[0]); px[1] = my(obj.box[1])
             px[2] = mx(obj.box[2]); px[3] = my(obj.box[3])

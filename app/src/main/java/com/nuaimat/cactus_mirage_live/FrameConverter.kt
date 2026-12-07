@@ -1,24 +1,40 @@
 package com.nuaimat.cactus_mirage_live
 
+import android.graphics.ImageFormat
 import android.media.Image
 import androidx.camera.core.ImageProxy
 
 /** Converts a CameraX YUV_420_888 frame to packed upright RGB24, nearest-neighbor,
- *  honoring rotationDegrees so the RGB matches the upright preview. */
+ *  honoring rotationDegrees so the RGB matches the upright preview.
+ *
+ *  Single-threaded use only (the analysis executor): plane/output buffers are
+ *  reused across calls, so the returned array must be consumed before the next call.
+ *  Returns null for any format other than YUV_420_888 (some devices deliver NV12/NV21
+ *  or 10-bit variants, which this converter cannot read).
+ */
 object FrameConverter {
 
-    private fun readPlane(p: Image.Plane): ByteArray {
+    private var yArr = ByteArray(0)
+    private var uArr = ByteArray(0)
+    private var vArr = ByteArray(0)
+    private var outArr = ByteArray(0)
+
+    private fun readPlaneCached(p: Image.Plane, cache: ByteArray): ByteArray {
         val buf = p.buffer.duplicate()
-        val arr = ByteArray(buf.remaining())
-        buf.get(arr)
+        val n = buf.remaining()
+        val arr = if (cache.size >= n) cache else ByteArray(n)
+        buf.get(arr, 0, n)
         return arr
     }
 
-    fun toUprightRgb(proxy: ImageProxy, rot: Int, dstW: Int, dstH: Int): ByteArray {
-        val planes = proxy.image!!.planes
-        val yRaw = readPlane(planes[0])
-        val uRaw = readPlane(planes[1])
-        val vRaw = readPlane(planes[2])
+    /** mirror: flip horizontally so the frame matches CameraX's mirrored selfie preview. */
+    fun toUprightRgb(proxy: ImageProxy, rot: Int, dstW: Int, dstH: Int, mirror: Boolean = false): ByteArray? {
+        val img = proxy.image ?: return null
+        if (img.format != ImageFormat.YUV_420_888 || img.planes.size < 3) return null
+        val planes = img.planes
+        val yRaw = readPlaneCached(planes[0], yArr).also { yArr = it }
+        val uRaw = readPlaneCached(planes[1], uArr).also { uArr = it }
+        val vRaw = readPlaneCached(planes[2], vArr).also { vArr = it }
         val yStride = planes[0].rowStride; val yPixel = planes[0].pixelStride
         val uStride = planes[1].rowStride; val uPixel = planes[1].pixelStride
         val vStride = planes[2].rowStride; val vPixel = planes[2].pixelStride
@@ -29,7 +45,9 @@ object FrameConverter {
         val upW = if (swap) srcH else srcW
         val upH = if (swap) srcW else srcH
 
-        val out = ByteArray(dstW * dstH * 3)
+        val need = dstW * dstH * 3
+        val out = if (outArr.size >= need) outArr else ByteArray(need)
+        outArr = out
         var idx = 0
         val uxMax = upW - 1
         val uyMax = upH - 1
@@ -39,7 +57,8 @@ object FrameConverter {
         for (dy in 0 until dstH) {
             val uy = dy * uyMax / dyDiv
             for (dx in 0 until dstW) {
-                val ux = dx * uxMax / dxDiv
+                var ux = dx * uxMax / dxDiv
+                if (mirror) ux = uxMax - ux   // match the mirrored front-camera preview
                 val sx: Int
                 val sy: Int
                 when (rot) {

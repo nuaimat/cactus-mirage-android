@@ -33,6 +33,7 @@ import android.util.Size
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
 
@@ -59,9 +60,8 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var showOcr = true
     @Volatile private var showScene = true
     @Volatile private var language = "en"
-    private var targetFps = 6
+    @Volatile private var targetFps = 6
     @Volatile private var lastJson: String = ""
-    @Volatile private var lastErrorShown: String = ""
     @Volatile private var framesSeen = 0L
     @Volatile private var describesOk = 0L
     @Volatile private var describesFail = 0L
@@ -69,13 +69,15 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var useFront = false
     private var provider: ProcessCameraProvider? = null
     private var frameMsEma = 0.0
+    private var lastAnalyzeNs = 0L      // analysis-thread only; enforces targetFps
+    private var warnedFormat = false
 
     private val prefs by lazy { getSharedPreferences("mirage", MODE_PRIVATE) }
 
     private val requestPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) startCamera()
-            else setStatus("Camera permission denied — tap status to retry")
+            else setStatus(getString(R.string.camera_permission_denied))
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,6 +97,10 @@ class MainActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btn_json).setOnClickListener { showJson() }
         findViewById<ImageButton>(R.id.btn_flip).setOnClickListener {
             useFront = !useFront
+            // diagnostics are per-camera: reset so stats describe the current lens
+            framesSeen = 0; describesOk = 0; describesFail = 0
+            firstFrameAnnounced = false; frameMsEma = 0.0; lastAnalyzeNs = 0L
+            lastJson = ""
             overlayView.clearResult()
             bindUseCases()
             setStatus(if (useFront) "front camera" else "back camera")
@@ -133,11 +139,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Periodically report progress even while describe() is mid-flight, and detect a silent analyzer. */
+    /** Periodically report progress even while describe() is mid-flight, and detect a silent
+     *  analyzer. UI updates only while resumed; the tick keeps running otherwise. */
     private fun startWatchdog() {
         handler.postDelayed(object : Runnable {
             override fun run() {
-                if (!isFinishing && !isDestroyed) {
+                if (isDestroyed) return
+                if (isFinishing) return
+                val resumed = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                if (resumed) {
                     when {
                         provider == null -> fpsText.text = "camera not bound"
                         !ready -> fpsText.text = "model loading…"
@@ -146,8 +156,8 @@ class MainActivity : AppCompatActivity() {
                             fpsText.text = "frames=$framesSeen — describe() in flight (first one is slow on Tensor)"
                         else -> {} // analyzeFrame already updates fpsText with full stats
                     }
-                    handler.postDelayed(this, 2500)
                 }
+                handler.postDelayed(this, 2500)
             }
         }, 2000)
     }
@@ -235,6 +245,11 @@ class MainActivity : AppCompatActivity() {
     private fun analyzeFrame(frame: ImageProxy) {
         try {
             if (!ready) return
+            // enforce the user-selected max analysis rate (skipped frames are cheap: KEEP_ONLY_LATEST)
+            val minGapNs = 1_000_000_000L / targetFps.coerceAtLeast(1)
+            val nowNs = System.nanoTime()
+            if (nowNs - lastAnalyzeNs < minGapNs) return
+            lastAnalyzeNs = nowNs
             framesSeen++
             if (!firstFrameAnnounced) {
                 firstFrameAnnounced = true
@@ -243,14 +258,26 @@ class MainActivity : AppCompatActivity() {
             }
             val t0 = System.nanoTime()
             val rot = frame.imageInfo.rotationDegrees
-            val rgb = FrameConverter.toUprightRgb(frame, rot, IMG_W, IMG_H)
+            val rgb = FrameConverter.toUprightRgb(frame, rot, IMG_W, IMG_H, mirror = useFront)
+            if (rgb == null) {
+                if (!warnedFormat) {
+                    warnedFormat = true
+                    Log.w("Mirage", "unsupported image format ${frame.format} — skipping analysis")
+                    setStatus("unsupported camera format ${frame.format}")
+                }
+                return
+            }
+            // upright stream geometry: the overlay must map onto the real preview aspect,
+            // not onto the (possibly stretched) model input constants
+            val upW = if (rot == 90 || rot == 270) frame.height else frame.width
+            val upH = if (rot == 90 || rot == 270) frame.width else frame.height
             val json = engine.describe(rgb, IMG_W, IMG_H, buildOptions(), language)
             if (json == null) {
                 describesFail++
                 val err = engine.lastError()
                 Log.e("Mirage", "describe FAILED frame=$framesSeen err='$err'")
                 setStatus("describe failed (#$describesFail)")
-                handler.post { fpsText.text = "engine error: $err" }
+                handler.post { if (!isDestroyed) fpsText.text = "engine error: $err" }
                 return
             }
             describesOk++
@@ -258,10 +285,11 @@ class MainActivity : AppCompatActivity() {
             val res = MirageJson.parse(json)
             val ms = (System.nanoTime() - t0) / 1_000_000.0
             frameMsEma = if (frameMsEma == 0.0) ms else frameMsEma * 0.85 + ms * 0.15
-            Log.d("Mirage", "describe ok frame=$framesSeen ms=${ms.toInt()}" +
-                " json=${json.length}B objs=${res.objects.size} text=${res.texts.size}")
+            Log.d("Mirage", "describe ok frame=$framesSeen ms=${ms.toInt()} " +
+                "json=${json.length}B objs=${res.objects.size} text=${res.texts.size}")
             handler.post {
-                overlayView.setResult(res, IMG_W, IMG_H, showMasks, showOcr)
+                if (isDestroyed) return@post
+                overlayView.setResult(res, upW, upH, showMasks, showOcr)
                 val parts = ArrayList<String>()
                 if (showScene && res.sceneSummary.isNotEmpty()) parts.add(res.sceneSummary)
                 if (res.relationSummary.isNotEmpty()) parts.add("relations: ${res.relationSummary}")
@@ -274,7 +302,7 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (t: Throwable) {
             Log.e("Mirage", "frame error", t)
-            setStatus("frame error: ${t.message}")
+            if (!isDestroyed) setStatus("frame error: ${t.message}")
         } finally {
             frame.close()
         }
@@ -297,7 +325,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(48, 24, 48, 8)
         }
         val confLabel = TextView(this).apply {
-            text = "min confidence: ${confPct / 100.0}"
+            text = getString(R.string.settings_conf, confPct / 100.0)
         }
         val seek = SeekBar(this).apply {
             max = 65
@@ -305,28 +333,28 @@ class MainActivity : AppCompatActivity() {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
                     confPct = 15 + p
-                    confLabel.text = "min confidence: ${confPct / 100.0}"
+                    confLabel.text = getString(R.string.settings_conf, confPct / 100.0)
                 }
                 override fun onStartTrackingTouch(sb: SeekBar) {}
                 override fun onStopTrackingTouch(sb: SeekBar) {}
             })
         }
         val cbMasks = CheckBox(this).apply {
-            text = "segmentation masks"; isChecked = showMasks
+            text = getString(R.string.settings_masks); isChecked = showMasks
             setOnCheckedChangeListener { _, v -> showMasks = v }
         }
         val cbOcr = CheckBox(this).apply {
-            text = "OCR text boxes"; isChecked = showOcr
+            text = getString(R.string.settings_ocr); isChecked = showOcr
             setOnCheckedChangeListener { _, v -> showOcr = v }
         }
         val cbScene = CheckBox(this).apply {
-            text = "scene description"; isChecked = showScene
+            text = getString(R.string.settings_scene); isChecked = showScene
             setOnCheckedChangeListener { _, v -> showScene = v }
         }
         val langRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
         }
-        langRow.addView(TextView(this).apply { text = "description language" })
+        langRow.addView(TextView(this).apply { text = getString(R.string.settings_lang) })
         val langSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, LANGS)
             setSelection(LANGS.indexOf(language).coerceAtLeast(0))
@@ -335,13 +363,11 @@ class MainActivity : AppCompatActivity() {
         val fpsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
         }
-        fpsRow.addView(TextView(this).apply { text = "max analysis fps" })
+        fpsRow.addView(TextView(this).apply { text = getString(R.string.settings_fps) })
+        val fpsValues = arrayOf("2", "4", "6", "8", "12")
         val fpsSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@MainActivity, android.R.layout.simple_spinner_item,
-                arrayOf("2", "4", "6", "8", "12")
-            )
-            setSelection(arrayOf("2", "4", "6", "8", "12").indexOf(targetFps.toString()).coerceAtLeast(0))
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, fpsValues)
+            setSelection(fpsValues.indexOf(targetFps.toString()).coerceAtLeast(0))
         }
         fpsRow.addView(fpsSpinner)
 
@@ -351,9 +377,9 @@ class MainActivity : AppCompatActivity() {
 
         val oldFps = targetFps
         AlertDialog.Builder(this)
-            .setTitle("Mirage settings")
+            .setTitle(R.string.settings_title)
             .setView(ScrollView(this).apply { addView(ll) })
-            .setPositiveButton("Apply") { _, _ ->
+            .setPositiveButton(R.string.action_apply) { _, _ ->
                 language = LANGS[langSpinner.selectedItemPosition]
                 targetFps = Integer.parseInt(fpsSpinner.selectedItem as String)
                 prefs.edit()
@@ -366,21 +392,21 @@ class MainActivity : AppCompatActivity() {
                     .apply()
                 if (targetFps != oldFps) bindUseCases()
             }
-            .setNegativeButton("Close", null)
+            .setNegativeButton(R.string.action_close, null)
             .show()
     }
 
     private fun showJson() {
         val tv = TextView(this).apply {
-            text = lastJson.ifEmpty { "no frames yet" }
+            text = lastJson.ifEmpty { getString(R.string.json_empty) }
             setTextIsSelectable(true)
             textSize = 10f
             setPadding(24, 16, 24, 16)
         }
         AlertDialog.Builder(this)
-            .setTitle("describe() JSON")
+            .setTitle(R.string.json_title)
             .setView(ScrollView(this).apply { addView(tv) })
-            .setPositiveButton("Close", null)
+            .setPositiveButton(R.string.action_close, null)
             .show()
     }
 
@@ -390,5 +416,14 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
         analysisExecutor.shutdown()
         engineExecutor.shutdown()
+        // bounded drain so a mid-flight describe()/load() can't outlive the camera teardown
+        try {
+            if (!analysisExecutor.awaitTermination(2, TimeUnit.SECONDS)) analysisExecutor.shutdownNow()
+            engineExecutor.awaitTermination(2, TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {
+            analysisExecutor.shutdownNow()
+            engineExecutor.shutdownNow()
+            Thread.currentThread().interrupt()
+        }
     }
 }

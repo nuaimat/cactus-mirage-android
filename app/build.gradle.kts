@@ -11,8 +11,8 @@ android {
         applicationId = "com.nuaimat.cactus_mirage_live"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
         ndk {
             abiFilters.addAll(listOf("arm64-v8a"))
         }
@@ -23,7 +23,9 @@ android {
             isMinifyEnabled = false
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // debug key so the release build stays sideloadable; swap for a real key before publishing
             signingConfig = signingConfigs.getByName("debug")
         }
     }

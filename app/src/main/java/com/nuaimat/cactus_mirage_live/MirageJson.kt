@@ -51,6 +51,7 @@ object MirageJson {
                 val o = arr.optJSONObject(i) ?: continue
                 objects.add(
                     OverlayView.Obj(
+                        o.optInt("id", i),
                         o.optString("name", "?"),
                         o.optDouble("score", 0.0),
                         parseBox(o),

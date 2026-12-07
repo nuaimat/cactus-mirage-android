@@ -45,7 +45,13 @@ export ANDROID_HOME=~/android-sdk
 ./gradlew --no-daemon assembleDebug
 # output: app/build/outputs/apk/debug/app-debug.apk (~27 MB, model stored uncompressed)
 # install: adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew --no-daemon assembleRelease   # R8-minified, debug-signed for sideloading; swap in a real key before publishing
 ```
+
+Note on `CMakeLists.txt`: NDK r27 ships no `libc++_static.a`; static libc++ lives per API level at
+`sysroot/usr/lib/aarch64-linux-android/<api>/libc++.a`. The CMake glob deliberately selects the
+**lowest** API level ≥ minSdk (sorted glob, first match) so the archive links against the oldest
+supported runtime. If you change `minSdk`, keep that glob in sync.
 
 Prebuilt engine + model are pinned in `deps/` (see `NOTICE`). Verify checksums against upstream before use:
 

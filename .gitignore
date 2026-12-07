@@ -1,0 +1,16 @@
+# .gradle caches and build outputs
+.gradle/
+build/
+app/build/
+.cxx/
+local.properties
+*.log
+Mirage-Live-v*.apk
+
+# local python test env
+testenv/
+__pycache__/
+*.pyc
+
+# scratch test outputs
+test_*.json

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- stylized camera aperture with detection box -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3"
+        android:fillColor="#00000000"
+        android:pathData="M34,34 h40 v40 h-40 z M34,44 h-8 M34,54 h-8 M34,64 h-8 M74,44 h8 M74,54 h8 M74,64 h8 M44,34 v-8 M54,34 v-8 M64,34 v-8 M44,74 v8 M54,74 v8 M64,74 v8" />
+    <path
+        android:fillColor="#FF76FF03"
+        android:pathData="M54,42 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
+</vector>
